@@ -40,8 +40,8 @@ survey saw the opening):
 3. Quote pooled counts with the percentage ("8 of 17, 47%, against a 16% chance level"). With 15 to 25 judged boundaries per event, two events are rarely separable; say "a tie at the top" when they are within 10 points rather than naming a winner.
 4. `phrases` entries with `acknowledged: null` were sent to the judge but came back blocked (couple hidden) or unanswered; they are excluded from `phrases` and `phrase_hits`, which is why `phrase_judge_calibration.real` can exceed the judged count. Do not treat a null as a miss.
 5. Song-level rates rest on 3 to 8 boundaries; never rank songs by them.
-| `stall_s` | seconds covered by refine notes about closed position, hugging, standing | lower is better; finals run higher than prelims |
-| `opening_s` | length of the earliest note about standing or not yet dancing (first 15 s) | under 2 s is the target |
+| `stall_s` | seconds covered by refine notes about closed position, hugging, standing as a rest; a closed hold the report calls a musical choice is excluded | lower is better; finals run higher than prelims |
+| `opening_s` | length of the earliest note about standing static through the intro (first 15 s); grooving in place, marking time or small weight changes do not count | only a motionless hold is a fault; do not lead a read-out with this number |
 | `off_beat`, `on_beat` | mentions of late / behind / rushing and of on-the-beat in the count notes and survey notes | rough; direction only |
 | `families.<id>` | refine notes matching each theme family's keywords | a note can land in several families |
 | `patterns` | distinct pattern names per song | vocabulary size, not quality |
@@ -55,7 +55,7 @@ Theme families and what they mean on the floor:
 - `slot`: count 1 does not travel; the slot shrinks or rotates; the lead posts and the follower shuttles.
 - `anchor`: the next lead starts before 5&6 settles; no stretch to lead from.
 - `connection`: hand height jumps (belt to overhead), arm-led turns, elbows locked.
-- `closed`: closed position, hug, or standing as a resting state.
+- `closed`: closed position, hug, or standing as a resting state (mid-phrase, no count, no exit). A closed or wrapped hold taken on a phrase change, break or drop and left on purpose is a musical choice and is credited under `phrasing`, not counted here.
 - `phrasing`: phrase changes pass unmarked.
 - `early`: led before the follower was ready; hesitations, guessing.
 - `posture`: eyes down, chin drops, wide low base, sinking.

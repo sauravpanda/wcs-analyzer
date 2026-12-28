@@ -75,6 +75,13 @@ ON_BEAT = re.compile(
 OPENING = re.compile(
     r"standing|stationary|not (yet )?moving|before (you|the dance)|waiting|flat on both feet"
     r"|nothing that reads as dancing|no visible weight change|first (weight change|real figure|figure)", re.I)
+# A groove in place during the intro is not dead time: only a static hold with no weight change is.
+GROOVE = re.compile(r"groov|puls|marking time|weight shift|small steps|rock(ing)? (in place|side to side)|bounc|sway", re.I)
+STATIC = re.compile(r"no (visible |real )?weight change|cannot see a weight change|can't see a weight change|feet stay planted"
+                    r"|motionless|static|standing still|stands? (completely )?still|frozen", re.I)
+# A closed position taken as a musical choice is not a stall.
+CHOICE = re.compile(r"\b(deliberate|intentional|on purpose|a (musical )?choice|answers? the (music|drop|break|phrase))\b", re.I)
+NOT_CHOICE = re.compile(r"\b(not|isn't|wasn't|rather than|instead of) (a |an )?(deliberate|intentional|choice|musical choice)", re.I)
 
 
 def stem_of(video_name: str) -> str:
@@ -135,11 +142,13 @@ def load_events(manifest: Path) -> tuple[list[dict], dict[str, str]]:
 
 def family_counts(notes: list[dict]) -> dict[str, int]:
     """Notes per family: a note counts when the model tagged it with the family or its text
-    carries one of the family's keywords; a note can land in several families."""
+    carries one of the family's keywords; a note can land in several families. A closed
+    position described as a musical choice does not count toward `closed`."""
     out: dict[str, int] = {}
     for f in FAMILIES:
         out[f["id"]] = sum(1 for n in notes
-                           if f["id"] in (n.get("tags") or []) or any(k in n["note"].lower() for k in f["keys"]))
+                           if (f["id"] in (n.get("tags") or []) or any(k in n["note"].lower() for k in f["keys"]))
+                           and not (f["id"] == "closed" and (is_choice(n) or (n["time"] <= 15 and is_groove(n)))))
     return out
 
 
@@ -157,18 +166,36 @@ def family_of(text: str, tags: list[str] | None = None) -> str:
     return best
 
 
+def is_choice(n: dict) -> bool:
+    """A note that describes a closed position or stop as a musical choice (not a rest)."""
+    text = n["note"]
+    if "phrasing" in (n.get("tags") or []) and "closed" not in (n.get("tags") or []):
+        return True
+    return bool(CHOICE.search(text)) and not NOT_CHOICE.search(text)
+
+
+def is_groove(n: dict) -> bool:
+    """An opening note that describes grooving in place rather than standing static."""
+    return bool(GROOVE.search(n["note"])) and not STATIC.search(n["note"])
+
+
 def stall_seconds(notes: list[dict]) -> float:
     keys = next(f for f in FAMILIES if f["id"] == "closed")["keys"]
     s = 0.0
     for n in notes:
-        if n["kind"] == "refine" and any(k in n["note"].lower() for k in keys):
+        if n["time"] <= 15 and is_groove(n):   # grooving in a hold through the intro is not a stall
+            continue
+        if n["kind"] == "refine" and any(k in n["note"].lower() for k in keys) and not is_choice(n):
             end = n.get("end_time") or (n["time"] + 3.0)
             s += max(0.0, end - n["time"])
     return round(s, 1)
 
 
 def opening_seconds(notes: list[dict]) -> float:
-    """Seconds the coach flagged as standing or not yet dancing at the top of the song.
+    """Seconds the coach flagged as standing static at the top of the song.
+
+    Grooving in place through the intro (a pulse, marking time, small weight changes) is
+    not counted; only a hold with no weight change is.
 
     Zero when no note complained about the opening (any verdict counts: the slow
     starts are sometimes filed as questions rather than refines).
@@ -179,6 +206,8 @@ def opening_seconds(notes: list[dict]) -> float:
             continue
         counts = (n.get("counts") or "").lower()
         if "before count 1" in counts or "pre-pattern" in counts or OPENING.search(n["note"]):
+            if is_groove(n):   # a pulse or small weight changes through the intro are fine
+                continue
             span = (n.get("end_time") or (n["time"] + 3.0)) - n["time"]
             if span > 20:   # a note spanning the whole clip is a caveat, not an opening
                 continue
@@ -284,6 +313,15 @@ def mean(xs):
     return round(sum(xs) / len(xs), 3) if xs else None
 
 
+def round_pairs(events: list[dict]) -> list[list[str]]:
+    """[prelim key, final key] for every contest (event, mode, division) with usable songs from both rounds."""
+    rounds: dict[tuple, dict[str, str]] = {}
+    for e in events:
+        if e["n_used"]:
+            rounds.setdefault((e["label"], e["mode"], e["division"]), {})[e["stage"].lower()] = e["key"]
+    return [[r["prelims"], r["finals"]] for r in rounds.values() if "prelims" in r and "finals" in r]
+
+
 def build(manifest: Path, bench: Path, plan: Path | None = None) -> dict:
     events_meta, stem_to_key = load_events(manifest)
     reports: list[tuple[dict, Path]] = []
@@ -353,7 +391,7 @@ def build(manifest: Path, bench: Path, plan: Path | None = None) -> dict:
         # six decoys per event are too few to trust on their own
         chance_level=dict(decoys=all_decoys, hits=sum(e["decoy_hits"] for e in events),
                           rate=round(sum(e["decoy_hits"] for e in events) / all_decoys, 3) if all_decoys else None),
-        events=events, clips=clips, drills=drills, skipped=skipped,
+        events=events, pairs=round_pairs(events), clips=clips, drills=drills, skipped=skipped,
     )
     if plan and plan.exists():
         out["plan"] = json.loads(plan.read_text())

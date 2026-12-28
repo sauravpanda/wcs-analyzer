@@ -7,7 +7,7 @@ two-minute clip.
 
 Usage (inside the project environment so `wcs-analyzer` is on PATH):
   uv run python tools/season/coach_batch.py --manifest videos.csv --bench bench
-  uv run python tools/season/coach_batch.py --clips swingtime --priority finals,prelims
+  uv run python tools/season/coach_batch.py --clips examplefest --priority finals,prelims
 """
 from __future__ import annotations
 
