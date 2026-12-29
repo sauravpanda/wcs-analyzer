@@ -93,8 +93,8 @@ def extract_poses(video_path: Path, fps: float = 5.0, max_dimension: int = 640) 
         import mediapipe as mp  # type: ignore[import-not-found]
     except ImportError as e:
         raise PoseUnavailableError(
-            "MediaPipe is required for pose estimation. Install with "
-            "`pip install 'wcs-analyzer[pose]'` or `pip install mediapipe`."
+            "MediaPipe is required for pose estimation. On Python 3.11 or newer, install it with "
+            "`pip install 'wcs-analyzer[pose]'`."
         ) from e
 
     cap = cv2.VideoCapture(str(video_path))

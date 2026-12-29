@@ -27,8 +27,9 @@ dev = [
     "ruff>=0.4.0",
     "pyright>=1.1.350",
 ]
+# Python 3.11+ only: mediapipe pulls in Pillow, and the fixed Pillow 13 has no 3.10 build.
 pose = [
-    "mediapipe>=0.10.0",
+    "mediapipe>=0.10.0; python_version >= '3.11'",
 ]
 
 [dependency-groups]
