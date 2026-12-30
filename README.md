@@ -368,7 +368,7 @@ Results are automatically cached in `~/.wcs-analyzer/cache/` based on a hash of 
 wcs-analyzer analyze video.mp4 --no-cache
 ```
 
-The cache key includes the frame resolution for the Claude providers, so `--hd` never returns a 768px result. Runs whose model response could not be parsed are **never cached**: the report marks them with a ⚠ warning (and `warnings` / `parse_failures` in the JSON), the placeholder 5.0s are excluded from any averages, and the next run simply tries again.
+The cache key includes the frame resolution for the Claude providers, so `--hd` never returns a 768px result. Results made with `--pose` are saved separately from those made without it. Runs whose model response could not be parsed are **never cached**: the report marks them with a ⚠ warning (and `warnings` / `parse_failures` in the JSON), the placeholder 5.0s are excluded from any averages, and the next run simply tries again.
 
 ## Architecture
 
