@@ -351,7 +351,6 @@ The measured values are formatted as a context block and prepended to the Gemini
 - To install the model by hand, for example on a machine without internet access, save [`pose_landmarker_full.task`](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task) in that folder.
 - On a minimal Linux system, MediaPipe also needs `libegl1` and `libgles2` (`sudo apt-get install libegl1 libgles2`).
 - If MediaPipe or the model is missing, the analysis prints a "Pose skipped" note and carries on without the measurements.
-- Cached results do not take `--pose` into account. If you already analyzed a clip without it, add `--no-cache`.
 
 ### Beat-sync verification (pairs with `--pose`)
 
