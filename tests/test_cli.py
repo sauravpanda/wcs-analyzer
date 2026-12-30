@@ -52,6 +52,74 @@ class TestCacheKeyModel:
     def test_gemini_ignores_resolution(self):
         assert _cache_key_model("gemini", "m", None, 1080) == "gemini:m:"
 
+    def test_pose_has_its_own_key_for_gemini_only(self):
+        assert _cache_key_model("gemini", "m", None, 768, pose=True) == "gemini:m::pose"
+        assert _cache_key_model("claude-code", "m", None, 768, pose=True) == "claude-code:m:"
+
+
+class TestPoseCache:
+    """Real cache files in a temp folder; only the model call and pose detection are faked."""
+
+    @pytest.fixture
+    def mocks(self, tmp_path: Path):
+        from wcs_analyzer import cache
+
+        folder = tmp_path / "cache"
+        load, save = cache.get_cached_result, cache.save_to_cache
+        with patch("wcs_analyzer.cache.get_cached_result", side_effect=lambda *a: load(*a, cache_dir=folder)), \
+             patch("wcs_analyzer.cache.save_to_cache", side_effect=lambda *a: save(*a, cache_dir=folder)), \
+             patch("wcs_analyzer.cli._analyze_with_gemini", return_value=[_segment()]) as gemini, \
+             patch("wcs_analyzer.cli._analyze_with_claude_code", return_value=[_segment()]), \
+             patch("wcs_analyzer.cli._compute_pose_context", return_value="MEASURED") as pose, \
+             patch("wcs_analyzer.video.get_video_recorded_at", return_value=""):
+            yield {"gemini": gemini, "pose": pose}
+
+    @staticmethod
+    def _run(*args: str) -> None:
+        result = CliRunner().invoke(main, ["analyze", *args])
+        assert result.exit_code == 0, result.output
+
+    @pytest.mark.parametrize("mode", ["single", "batch", "ensemble"])
+    def test_pose_does_not_reuse_a_result_made_without_it(self, video: Path, mocks: dict, mode: str):
+        args = [str(video)]
+        if mode == "batch":
+            other = video.with_name("other.mp4")
+            other.write_bytes(b"another video" * 64)
+            args.append(str(other))
+        elif mode == "ensemble":
+            args += ["--providers", "gemini,claude-code"]
+        videos = 2 if mode == "batch" else 1
+
+        self._run(*args)
+        assert mocks["gemini"].call_count == videos
+        mocks["pose"].assert_not_called()
+
+        self._run(*args, "--pose")
+        assert mocks["gemini"].call_count == 2 * videos
+        assert mocks["gemini"].call_args.args[-1] == "MEASURED"
+
+        # Both results are saved now, so nothing runs again, pose detection included.
+        self._run(*args, "--pose")
+        self._run(*args)
+        assert mocks["gemini"].call_count == 2 * videos
+        assert mocks["pose"].call_count == videos
+
+    def test_skipped_pose_is_not_saved_as_a_pose_result(self, video: Path, mocks: dict):
+        mocks["pose"].return_value = None
+        self._run(str(video), "--pose")
+        self._run(str(video))
+        assert mocks["gemini"].call_count == 1  # the saved result has no pose, so it fits here
+
+        mocks["pose"].return_value = "MEASURED"
+        self._run(str(video), "--pose")
+        assert mocks["gemini"].call_count == 2
+
+    def test_no_cache_still_measures_pose(self, video: Path, mocks: dict):
+        self._run(str(video), "--pose")
+        self._run(str(video), "--pose", "--no-cache")
+        assert mocks["gemini"].call_count == 2
+        assert mocks["pose"].call_count == 2
+
 
 class TestAnalyzeHd:
     def test_hd_flag_sets_1080_and_separate_cache_key(self, video: Path, provider_mocks: dict):

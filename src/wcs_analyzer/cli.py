@@ -52,17 +52,50 @@ _DEFAULT_MAX_DIMENSION = 768
 _HD_MAX_DIMENSION = 1080
 
 
-def _cache_key_model(provider: str, model: str, dancers: str | None, max_dimension: int) -> str:
+def _cache_key_model(
+    provider: str, model: str, dancers: str | None, max_dimension: int, pose: bool = False,
+) -> str:
     """Build the provider/model component of the cache key.
 
     Frame resolution only changes what the frame-based Claude providers
     see, and the default is left out of the key so caches written before
-    --hd existed keep hitting.
+    --hd existed keep hitting. Results made with pose metrics get their own
+    key; only Gemini uses them.
     """
     key = f"{provider}:{model}:{dancers or ''}"
     if provider != "gemini" and max_dimension != _DEFAULT_MAX_DIMENSION:
         key += f":{max_dimension}px"
+    if provider == "gemini" and pose:
+        key += ":pose"
     return key
+
+
+def _cached_or_pose(
+    video_path: Path, fps: float, detail: str, provider: str, model: str,
+    dancers: str | None, max_dimension: int, use_pose: bool, no_cache: bool,
+) -> tuple[str, list[dict] | None, str | None]:
+    """Look up a saved result and, only if there is none, measure pose.
+
+    Returns (cache key, saved segments or None, pose context or None). When
+    pose detection is skipped, the key falls back to the one without pose, so
+    a result made without the measurements is never saved as one with them.
+    """
+    from .cache import get_cached_result
+
+    def lookup(key: str) -> list[dict] | None:
+        return None if no_cache else get_cached_result(video_path, fps, detail, key)
+
+    pose = use_pose and provider == "gemini"
+    key = _cache_key_model(provider, model, dancers, max_dimension, pose)
+    cached = lookup(key)
+    if cached is not None or not pose:
+        return key, cached, None
+
+    pose_context = _compute_pose_context(video_path)
+    if pose_context is None:
+        key = _cache_key_model(provider, model, dancers, max_dimension)
+        cached = lookup(key)
+    return key, cached, pose_context
 
 
 @main.command()
@@ -159,7 +192,7 @@ def _analyze_single(
     """Analyze a single video with full reporting."""
     from .scoring import compute_final_scores
     from .report import print_report, save_report_csv, save_report_json, save_report_text
-    from .cache import get_cached_result, save_to_cache, segments_to_dicts, dicts_to_segments
+    from .cache import save_to_cache, segments_to_dicts, dicts_to_segments
 
     console.print(f"\n[bold]WCS Analyzer[/bold] — analyzing [cyan]{video_path.name}[/cyan]")
     console.print(f"  Provider: [bold]{provider}[/bold] ({model})")
@@ -170,12 +203,9 @@ def _analyze_single(
     console.print()
 
     try:
-        cache_key_model = _cache_key_model(provider, model, dancers, max_dimension)
-        cached = None
-        if not no_cache:
-            cached = get_cached_result(video_path, fps, detail, cache_key_model)
-
-        pose_context = _compute_pose_context(video_path) if use_pose else None
+        cache_key_model, cached, pose_context = _cached_or_pose(
+            video_path, fps, detail, provider, model, dancers, max_dimension, use_pose, no_cache,
+        )
 
         if cached is not None:
             console.print("  [cyan]Using cached analysis result[/cyan]")
@@ -239,7 +269,7 @@ def _analyze_ensemble(
     """Run multiple providers on a single video and aggregate their scores."""
     from .scoring import aggregate_ensemble, compute_final_scores
     from .report import print_ensemble_report, save_ensemble_json
-    from .cache import get_cached_result, save_to_cache, segments_to_dicts, dicts_to_segments
+    from .cache import save_to_cache, segments_to_dicts, dicts_to_segments
 
     console.print(f"\n[bold]WCS Analyzer[/bold] — ensemble analysis of [cyan]{video_path.name}[/cyan]")
     console.print(f"  Providers: [bold]{', '.join(providers)}[/bold]")
@@ -247,16 +277,14 @@ def _analyze_ensemble(
         console.print(f"  Dancers: [cyan]{dancers}[/cyan]")
     console.print()
 
-    pose_context = _compute_pose_context(video_path) if use_pose else None
     per_provider = {}
 
     for provider in providers:
         model = _DEFAULT_MODELS[provider]
         console.print(f"  [bold]\u25b8[/bold] Running [cyan]{provider}[/cyan] ({model})...")
-        cache_key_model = _cache_key_model(provider, model, dancers, max_dimension)
-        cached = None
-        if not no_cache:
-            cached = get_cached_result(video_path, fps, detail, cache_key_model)
+        cache_key_model, cached, pose_context = _cached_or_pose(
+            video_path, fps, detail, provider, model, dancers, max_dimension, use_pose, no_cache,
+        )
 
         try:
             if cached is not None:
@@ -310,7 +338,7 @@ def _analyze_batch(
     from concurrent.futures import ThreadPoolExecutor, as_completed
     from .scoring import compute_final_scores
     from .report import print_report, save_report_json, save_report_csv
-    from .cache import get_cached_result, save_to_cache, segments_to_dicts, dicts_to_segments
+    from .cache import save_to_cache, segments_to_dicts, dicts_to_segments
 
     console.print(f"\n[bold]WCS Analyzer[/bold] — batch analysis of [cyan]{len(video_paths)}[/cyan] videos")
     console.print(f"  Provider: [bold]{provider}[/bold] ({model})")
@@ -320,16 +348,12 @@ def _analyze_batch(
         console.print(f"  Dancers: [cyan]{dancers}[/cyan]")
     console.print()
 
-    cache_key_model = _cache_key_model(provider, model, dancers, max_dimension)
-
     def _process_one(video_path: Path) -> tuple[Path, object | None, str | None]:
         """Process a single video, return (path, scores, error)."""
         try:
-            cached = None
-            if not no_cache:
-                cached = get_cached_result(video_path, fps, detail, cache_key_model)
-
-            pose_context = _compute_pose_context(video_path) if use_pose else None
+            cache_key_model, cached, pose_context = _cached_or_pose(
+                video_path, fps, detail, provider, model, dancers, max_dimension, use_pose, no_cache,
+            )
 
             if cached is not None:
                 segments = dicts_to_segments(cached)
