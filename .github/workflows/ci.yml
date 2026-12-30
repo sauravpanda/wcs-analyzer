@@ -44,3 +44,29 @@ jobs:
 
       - name: Run tests
         run: pytest tests/ -v
+
+  # The main jobs have no MediaPipe; this one runs --pose's code against the real library.
+  pose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libegl1 libgles2
+
+      - name: Install package with the pose extra
+        run: |
+          pip install -e ".[dev,pose]"
+
+      - name: Check MediaPipe is installed, so the tests cannot be skipped
+        run: python -c "import mediapipe"
+
+      - name: Run pose tests
+        run: pytest tests/test_pose.py tests/test_pose_mediapipe.py -v

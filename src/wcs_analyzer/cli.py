@@ -448,8 +448,8 @@ def _compute_pose_context(video_path: Path) -> str | None:
     """Extract pose landmarks, compute metrics (including audio-synced
     beat verification), and format for the LLM prompt.
 
-    Returns None (with a warning) if MediaPipe is not installed so the
-    analysis can still proceed without pose guidance.
+    Returns None (with a warning) if MediaPipe or its model is not
+    available so the analysis can still proceed without pose guidance.
     """
     from .audio import extract_audio_features
     from .exceptions import AudioProcessingError

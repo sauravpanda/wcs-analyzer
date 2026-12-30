@@ -5,7 +5,8 @@ per frame, then computes numeric metrics that the LLM scorers can use
 as context instead of inferring technique purely from pixels.
 
 MediaPipe is an optional dependency installed via `pip install
-'wcs-analyzer[pose]'`. Metric computation functions operate on plain
+'wcs-analyzer[pose]'`. Its pose model is a separate file, downloaded once
+from Google and kept in ~/.wcs-analyzer/models. Metric computation functions operate on plain
 landmark arrays, so they are importable and testable without MediaPipe.
 
 Current limitation: BlazePose detects one person per frame. In couple
@@ -17,15 +18,28 @@ approximate. Multi-person tracking is a follow-up.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
+import os
+import tempfile
+import urllib.request
 from dataclasses import dataclass, field
+from http.client import HTTPException
 from pathlib import Path
 
 from .exceptions import WCSAnalyzerError
 from .video import measure_frame_rate
 
 logger = logging.getLogger(__name__)
+
+# The versioned (not "latest") URL, so the file can be checked against a fixed hash.
+POSE_MODEL_URL = (
+    "https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
+    "pose_landmarker_full/float16/1/pose_landmarker_full.task"
+)
+POSE_MODEL_SHA256 = "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1"
+DEFAULT_MODEL_DIR = Path.home() / ".wcs-analyzer" / "models"
 
 
 # BlazePose landmark indices (subset we use).
@@ -79,23 +93,66 @@ class PoseData:
 
 
 class PoseUnavailableError(WCSAnalyzerError):
-    """Raised when MediaPipe is needed but not installed."""
+    """Raised when MediaPipe or its pose model is needed but not available."""
+
+
+def ensure_pose_model(model_dir: Path | None = None) -> Path:
+    """Return the path of the pose model, downloading it on first use.
+
+    The file is checked against a pinned SHA-256 and moved into place only
+    once complete, so an interrupted download is never mistaken for a model.
+    """
+    model_dir = model_dir or DEFAULT_MODEL_DIR
+    path = model_dir / POSE_MODEL_URL.rsplit("/", 1)[-1]
+    tmp_path: Path | None = None
+    try:
+        if path.is_file():
+            if hashlib.sha256(path.read_bytes()).hexdigest() == POSE_MODEL_SHA256:
+                return path
+            logger.warning("Pose model at %s is damaged; downloading it again", path)
+
+        logger.info("Downloading the pose model (9 MB) to %s", path)
+        with urllib.request.urlopen(POSE_MODEL_URL, timeout=60) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != POSE_MODEL_SHA256:
+            raise PoseUnavailableError(
+                f"The pose model downloaded from {POSE_MODEL_URL} failed its checksum."
+            )
+        model_dir.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(dir=model_dir, suffix=".part")
+        tmp_path = Path(tmp_name)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp_path, path)
+    except (OSError, HTTPException) as e:
+        raise PoseUnavailableError(
+            f"Could not get the pose model ({e}). Download {POSE_MODEL_URL} "
+            f"yourself and save it as {path}."
+        ) from e
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+    return path
 
 
 def extract_poses(video_path: Path, fps: float = 5.0, max_dimension: int = 640) -> PoseData:
     """Extract pose landmarks from a video using MediaPipe BlazePose.
 
     Lazy-imports mediapipe so the rest of the package works without it.
-    Raises PoseUnavailableError with install instructions if missing.
+    Raises PoseUnavailableError with instructions if MediaPipe or its
+    model is missing.
     """
     try:
         import cv2
         import mediapipe as mp  # type: ignore[import-not-found]
+        from mediapipe.tasks.python import BaseOptions, vision  # type: ignore[import-not-found]
     except ImportError as e:
         raise PoseUnavailableError(
             "MediaPipe is required for pose estimation. On Python 3.11 or newer, install it with "
             "`pip install 'wcs-analyzer[pose]'`."
         ) from e
+
+    model_path = ensure_pose_model()
 
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
@@ -114,41 +171,49 @@ def extract_poses(video_path: Path, fps: float = 5.0, max_dimension: int = 640) 
 
     pose_data = PoseData(fps=fps, duration=duration)
 
-    with mp.solutions.pose.Pose(
-        static_image_mode=False,
-        model_complexity=1,
-        enable_segmentation=False,
-        min_detection_confidence=0.5,
+    options = vision.PoseLandmarkerOptions(
+        base_options=BaseOptions(model_asset_path=str(model_path)),
+        running_mode=vision.RunningMode.VIDEO,
+        num_poses=1,
+        min_pose_detection_confidence=0.5,
+        min_pose_presence_confidence=0.5,
         min_tracking_confidence=0.5,
-    ) as pose:
-        frame_idx = 0
-        while True:
-            ret, frame = cap.read()
-            if not ret:
-                break
+    )
+    try:
+        with vision.PoseLandmarker.create_from_options(options) as landmarker:
+            frame_idx = 0
+            last_ms = -1
+            while True:
+                ret, frame = cap.read()
+                if not ret:
+                    break
 
-            if frame_idx % frame_interval == 0:
-                if scale < 1.0:
-                    frame = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_AREA)
-                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                result = pose.process(rgb)
-                timestamp = frame_idx / original_fps
+                if frame_idx % frame_interval == 0:
+                    if scale < 1.0:
+                        frame = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_AREA)
+                    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                    timestamp = frame_idx / original_fps
+                    # Video mode rejects timestamps that do not increase.
+                    last_ms = max(last_ms + 1, round(timestamp * 1000))
+                    result = landmarker.detect_for_video(
+                        mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), last_ms
+                    )
 
-                if result.pose_landmarks:
-                    lms = [(lm.x, lm.y, lm.z) for lm in result.pose_landmarks.landmark]
-                    vis = [lm.visibility for lm in result.pose_landmarks.landmark]
-                    pose_data.frames.append(FramePose(
-                        timestamp=timestamp,
-                        detected=True,
-                        landmarks=lms,
-                        visibility=vis,
-                    ))
-                else:
-                    pose_data.frames.append(FramePose(timestamp=timestamp, detected=False))
+                    if result.pose_landmarks:
+                        person = result.pose_landmarks[0]
+                        pose_data.frames.append(FramePose(
+                            timestamp=timestamp,
+                            detected=True,
+                            landmarks=[(lm.x, lm.y, lm.z) for lm in person],
+                            visibility=[lm.visibility for lm in person],
+                        ))
+                    else:
+                        pose_data.frames.append(FramePose(timestamp=timestamp, detected=False))
 
-            frame_idx += 1
+                frame_idx += 1
+    finally:
+        cap.release()
 
-    cap.release()
     logger.info(
         "Extracted poses from %s: %d/%d frames detected (%.0f%% coverage)",
         video_path.name,

@@ -3,10 +3,12 @@
 These use synthetic landmark data so they run without MediaPipe installed.
 """
 
+import pytest
+
 from wcs_analyzer.pose import (
     LEFT_ANKLE, LEFT_HIP, LEFT_SHOULDER, LEFT_WRIST,
     RIGHT_ANKLE, RIGHT_HIP, RIGHT_SHOULDER, RIGHT_WRIST,
-    FramePose, PoseData,
+    FramePose, PoseData, PoseUnavailableError,
     compute_all_metrics,
     compute_beat_sync,
     compute_extension_metric,
@@ -14,6 +16,7 @@ from wcs_analyzer.pose import (
     compute_footwork_metric,
     compute_posture_metric,
     compute_slot_metric,
+    ensure_pose_model,
     format_pose_context,
 )
 
@@ -253,7 +256,7 @@ class TestPoseUnavailable:
     def test_extract_poses_raises_helpful_error_without_mediapipe(self, monkeypatch, tmp_path):
         """If mediapipe is not installed, extract_poses should raise PoseUnavailableError."""
         import sys
-        from wcs_analyzer.pose import PoseUnavailableError, extract_poses
+        from wcs_analyzer.pose import extract_poses
 
         # Simulate mediapipe missing by injecting a broken import
         monkeypatch.setitem(sys.modules, "mediapipe", None)
@@ -265,3 +268,54 @@ class TestPoseUnavailable:
             assert False, "expected PoseUnavailableError"
         except PoseUnavailableError as e:
             assert "mediapipe" in str(e).lower() or "MediaPipe" in str(e)
+
+
+class TestPoseModel:
+    """The model download, with the network replaced by local bytes."""
+
+    @staticmethod
+    def _serve(monkeypatch, body: bytes, expected: bytes) -> list[str]:
+        import hashlib
+        import io
+        from wcs_analyzer import pose
+
+        calls: list[str] = []
+
+        def fake_urlopen(url, timeout):
+            calls.append(url)
+            return io.BytesIO(body)
+
+        monkeypatch.setattr(pose.urllib.request, "urlopen", fake_urlopen)
+        monkeypatch.setattr(pose, "POSE_MODEL_SHA256", hashlib.sha256(expected).hexdigest())
+        return calls
+
+    def test_downloads_once_then_reuses_the_file(self, monkeypatch, tmp_path):
+        calls = self._serve(monkeypatch, b"model", b"model")
+        first = ensure_pose_model(tmp_path / "models")
+        assert first.read_bytes() == b"model"
+        assert ensure_pose_model(tmp_path / "models") == first
+        assert len(calls) == 1
+
+    def test_damaged_file_is_replaced(self, monkeypatch, tmp_path):
+        self._serve(monkeypatch, b"model", b"model")
+        path = ensure_pose_model(tmp_path)
+        path.write_bytes(b"mod")
+        assert ensure_pose_model(tmp_path).read_bytes() == b"model"
+
+    def test_wrong_checksum_is_rejected_and_not_kept(self, monkeypatch, tmp_path):
+        self._serve(monkeypatch, b"something else", b"model")
+        with pytest.raises(PoseUnavailableError, match="checksum"):
+            ensure_pose_model(tmp_path)
+        assert list(tmp_path.iterdir()) == []
+
+    def test_offline_error_says_where_to_put_the_file(self, monkeypatch, tmp_path):
+        from wcs_analyzer import pose
+
+        def offline(url, timeout):
+            raise OSError("no network")
+
+        monkeypatch.setattr(pose.urllib.request, "urlopen", offline)
+        with pytest.raises(PoseUnavailableError) as e:
+            ensure_pose_model(tmp_path)
+        assert pose.POSE_MODEL_URL in str(e.value)
+        assert str(tmp_path) in str(e.value)
