@@ -82,7 +82,7 @@ The segment prompts require the model to fill a **`reasoning` field before each 
 ```bash
 pip install -e .
 
-# Optional: MediaPipe for pose-driven metrics (see --pose below)
+# Optional: MediaPipe for pose-driven metrics (see --pose below; needs Python 3.11+)
 pip install -e ".[pose]"
 ```
 
@@ -123,7 +123,7 @@ wcs-analyzer analyze video.mp4 [OPTIONS]
 | `--max-dimension` | `768` | Exact longest frame edge in pixels for the Claude providers; overrides `--hd` |
 | `-r`, `--save-report` | — | Also write the terminal report to a plain-text file (single video only) |
 | `--dancers` | — | Describe which dancers to focus on (for crowded floors) |
-| `--pose` | — | Run MediaPipe pose estimation + beat-sync and feed the measured metrics to the LLM (Gemini only; needs `[pose]` extra) |
+| `--pose` | — | Run MediaPipe pose estimation + beat-sync and feed the measured metrics to the LLM (Gemini only; needs the `[pose]` extra and Python 3.11+) |
 | `--save-history` | — | Persist this run's scores under the given dancer name for longitudinal tracking |
 | `--format` | `terminal` | Output format: `terminal`, `json`, `csv` |
 | `-o`, `--output` | — | Save JSON report to a file path |
