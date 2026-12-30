@@ -10,6 +10,8 @@ Drop in a video of your WCS dancing, get back detailed scores, technique breakdo
 
 **Beyond LLM vibes.** Pose estimation (MediaPipe) can measure posture, extension, footwork, and slot linearity directly from the video, and a beat-sync verifier cross-correlates detected footfalls with librosa-detected beats to produce an *objective* timing score. Multi-provider ensemble mode runs several models on the same clip and flags categories where they disagreed. Longitudinal tracking answers "am I getting better?" across runs.
 
+**Coaching, not just scores.** `coach` reviews a clip the way an experienced dancer would, with timestamped notes and slow-motion looks at key moments, and `phrases` finds where the music really changes.
+
 ## How It Works
 
 ### Gemini (default) — Native Video + Audio
@@ -75,7 +77,10 @@ The segment prompts require the model to fill a **`reasoning` field before each 
 
 - Python 3.10+
 - [ffmpeg](https://ffmpeg.org/download.html) installed and on your PATH
-- A [Google Gemini API key](https://aistudio.google.com/apikey) (default) and/or an [Anthropic API key](https://console.anthropic.com/) (for Claude fallback)
+- Access to at least one provider:
+  - a [Google Gemini API key](https://aistudio.google.com/apikey) (default provider)
+  - an [Anthropic API key](https://console.anthropic.com/) (for `--provider claude`)
+  - the [Claude Code CLI](https://claude.com/claude-code), installed and signed in (for `--provider claude-code`, `coach` and `phrases --judge`)
 
 ### Install
 
@@ -125,6 +130,7 @@ wcs-analyzer analyze video.mp4 [OPTIONS]
 | `--dancers` | — | Describe which dancers to focus on (for crowded floors) |
 | `--pose` | — | Run MediaPipe pose estimation + beat-sync and feed the measured metrics to the LLM (Gemini only; needs the `[pose]` extra and Python 3.11+) |
 | `--save-history` | — | Persist this run's scores under the given dancer name for longitudinal tracking |
+| `--competition`, `--comp-date`, `--comp-mode`, `--comp-stage` | — | Competition details to store with the report |
 | `--format` | `terminal` | Output format: `terminal`, `json`, `csv` |
 | `-o`, `--output` | — | Save JSON report to a file path |
 | `-j`, `--parallel` | `1` | Number of videos to analyze in parallel (batch mode) |
@@ -239,20 +245,6 @@ false-positive rate; read the acknowledgment rate net of the decoy rate stored u
 `phrase_judge_calibration`. `coach` runs the same audio analysis itself, so new coaching reports
 are judged on these boundaries from the start.
 
-## Coaching a season
-
-For a folder of competition clips, the scripts in [`tools/season/`](tools/season/) run the
-coaching and phrase judging over a `videos.csv` manifest (resumable, logged), make
-browser-playable copies, and build a progress dashboard: per-event trends, the theme
-families that keep coming back, a drill library, every note with a play button into the
-video, and a practice plan. See [`tools/season/README.md`](tools/season/README.md).
-
-The repo also ships a Claude Code skill, [`.claude/skills/wcs-coach`](.claude/skills/wcs-coach/SKILL.md),
-so that Claude Code in this checkout knows which command answers which question, what a
-run costs, how to read `coach.json` honestly (focus confidence, decoy chance level, what
-counts as noise across three songs), and how to write the read-out. Videos, manifests and
-report folders are gitignored; nothing personal is meant to be committed.
-
 ### `compare` — Compare multiple analyses
 
 Compare scores across multiple JSON reports to track progress:
@@ -295,6 +287,20 @@ wcs-analyzer dancers
 
 Shows every dancer in the longitudinal history store with their run count.
 
+## Coaching a season
+
+For a folder of competition clips, the scripts in [`tools/season/`](tools/season/) run the
+coaching and phrase judging over a `videos.csv` manifest (resumable, logged), make
+browser-playable copies, and build a progress dashboard: per-event trends, the theme
+families that keep coming back, a drill library, every note with a play button into the
+video, and a practice plan. See [`tools/season/README.md`](tools/season/README.md).
+
+The repo also ships a Claude Code skill, [`.claude/skills/wcs-coach`](.claude/skills/wcs-coach/SKILL.md),
+so that Claude Code in this checkout knows which command answers which question, what a
+run costs, how to read `coach.json` honestly (focus confidence, decoy chance level, what
+counts as noise across three songs), and how to write the read-out. Videos, manifests and
+report folders are gitignored; nothing personal is meant to be committed.
+
 ## Output
 
 ### Terminal Report
@@ -329,7 +335,7 @@ Spreadsheet-friendly format with summary rows and per-segment scores.
 
 ### Pose-driven objective metrics (`--pose`)
 
-Technique sub-scores (posture, extension, footwork, slot) are normally inferred by the LLM from still frames. With `--pose` and the `[pose]` extra installed, the tool runs MediaPipe BlazePose over the video to compute:
+Technique sub-scores (posture, extension, footwork, slot) are normally inferred by the LLM from what it sees. With `--pose` and the `[pose]` extra installed, the tool runs MediaPipe BlazePose over the video to compute:
 
 - **Posture** — spine deviation from vertical, mean and stddev across frames
 - **Extension** — arm-to-torso length ratio (mean and peak)
@@ -337,6 +343,15 @@ Technique sub-scores (posture, extension, footwork, slot) are normally inferred 
 - **Slot** — hip-trajectory linearity as R², via PCA on the 2×2 covariance matrix (works for any line direction)
 
 The measured values are formatted as a context block and prepended to the Gemini prompt, with an explicit instruction to the model to treat them as objective measurements. **Known limitation:** BlazePose is single-person, so the metrics reflect whichever dancer the detector locked onto — typically the lead. Multi-person tracking is a future improvement.
+
+**Setup:**
+
+- `--pose` needs Python 3.11+ and `pip install -e ".[pose]"`.
+- The first run downloads MediaPipe's pose model (9 MB, from Google), checks its checksum and keeps it in `~/.wcs-analyzer/models/`. Later runs work from that copy. Pose detection runs on your machine; the video is not sent anywhere for this step.
+- To install the model by hand, for example on a machine without internet access, save [`pose_landmarker_full.task`](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task) in that folder.
+- On a minimal Linux system, MediaPipe also needs `libegl1` and `libgles2` (`sudo apt-get install libegl1 libgles2`).
+- If MediaPipe or the model is missing, the analysis prints a "Pose skipped" note and carries on without the measurements.
+- Cached results do not take `--pose` into account. If you already analyzed a clip without it, add `--no-cache`.
 
 ### Beat-sync verification (pairs with `--pose`)
 
@@ -374,13 +389,17 @@ The cache key includes the frame resolution for the Claude providers, so `--hd` 
 
 ```
 src/wcs_analyzer/
-  cli.py                  CLI — analyze, timing, compare, patterns,
-                          progress, dancers commands
+  cli.py                  CLI — analyze, timing, coach, coach-bundle,
+                          phrases, compare, patterns, progress,
+                          dancers commands
   gemini_analyzer.py      Gemini native video+audio analysis
   analyzer.py             Claude frame-based analysis, JSON parse + retry,
                           score clamping, shared parse_segment_data helper,
                           pattern-timeline detection
   claude_code_analyzer.py Local Claude Code CLI provider
+  coach.py                Coach mode: survey and zoom passes, phrase judge
+  coach_report.py         Coach reports (HTML, Markdown) and bundles
+  phrases.py              Phrase and section detection from the audio
   video.py                OpenCV frame extraction and phrase grouping
   audio.py                ffmpeg audio extraction + librosa beat detection
   pose.py                 MediaPipe BlazePose extraction + posture/
@@ -397,7 +416,10 @@ src/wcs_analyzer/
   report.py               Rich terminal output + JSON/CSV export, ensemble
                           report, progress report
   cache.py                File-hash based LLM response caching
+  pricing.py              Per-model pricing for cost estimates
   exceptions.py           Custom exception hierarchy
+
+tools/season/             Batch coaching and the progress dashboard
 ```
 
 ## Development
@@ -417,8 +439,10 @@ uv sync
 ```bash
 ruff check src/ tests/ tools/   # Lint
 pyright src/                     # Type check
-pytest tests/ -v                 # Tests (300+ tests, all mocked, no API key needed)
+pytest tests/ -v                 # Tests (300+ tests, no API key needed)
 ```
+
+AI providers are always mocked. The one exception to mocking is `tests/test_pose_mediapipe.py`, which runs the real MediaPipe on a drawn figure. It is skipped unless the `[pose]` extra is installed, and downloads the pose model on its first run; CI runs it in its own job.
 
 ### Run all CI checks locally
 
