@@ -8,8 +8,8 @@ reports. The scripts are in `tools/season/` and only orchestrate the CLI.
 Name files so the event, division, round and bib are in the stem, one number per song:
 
 ```
-2026-09-sbdf-intermediate-finals-bib285_1.MOV
-2026-09-sbdf-intermediate-finals-bib285_2.MOV
+2024-03-examplefest-intermediate-finals-bib42_1.MOV
+2024-03-examplefest-intermediate-finals-bib42_2.MOV
 ```
 
 `videos.csv` sits next to them, one row per file:
@@ -17,18 +17,18 @@ Name files so the event, division, round and bib are in the stem, one number per
 | column | meaning |
 |---|---|
 | `file` | file name (the stem is the song id everywhere downstream) |
-| `event` | event name; give different contests at one event different names ("SwingTime 2026 · All-In") |
+| `event` | event name; give different contests at one event different names ("Examplefest 2024 · All-In") |
 | `comp_date` | ISO date; orders the season |
 | `division` | newcomer, novice, intermediate, advanced, all levels |
 | `comp_mode` | j&j, strictly, classic, showcase, routine |
 | `comp_stage` | prelims, semis, finals, social |
 | `bib` | the user's bib; shown on the event card |
 | `role` | lead or follow |
-| `dancers_hint` | passed to `--dancers`, e.g. `lead wearing bib 285` |
+| `dancers_hint` | passed to `--dancers`, e.g. `lead wearing bib 42` |
 | `result` | free text; the part before the first `;` is shown on the card |
 | `judge_rank_hint` | optional 1 = best event, for correlating with the tool |
 | `notes` | anything, e.g. "camera on another couple" |
-| `short` | optional chart label ("SBDF F"); auto-generated from initials when absent |
+| `short` | optional chart label ("EF F"); auto-generated from initials when absent |
 | `marks` | optional judge marks ("Y A3 Y Y") shown under the result |
 
 Songs are grouped into an event by `event + comp_mode + comp_stage`. Six clips from one
@@ -38,7 +38,7 @@ weekend are often more than one contest; confirm with the user before filling ro
 
 ```bash
 uv run python tools/season/coach_batch.py --manifest videos.csv --bench bench \
-    [--clips sbdf] [--priority finals,prelims] [--model claude-opus-5]
+    [--clips examplefest] [--priority finals,prelims] [--model claude-opus-5]
 ```
 
 Sequential and resumable: a song with `bench/coach_<stem>/coach.json` is skipped, so the
@@ -54,7 +54,7 @@ into the song means the CLI dropped the early frames; rerun that clip alone with
 ## 3. Judge the phrase changes strictly (costs money)
 
 ```bash
-uv run python tools/season/judge_batch.py --manifest videos.csv --bench bench [--priority sbdf]
+uv run python tools/season/judge_batch.py --manifest videos.csv --bench bench [--priority examplefest]
 ```
 
 Runs `phrases --judge` on every coached song that lacks a `phrase_judge_calibration`

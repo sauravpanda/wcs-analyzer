@@ -33,6 +33,9 @@ jobs:
       - name: Lint with ruff
         run: ruff check src/ tests/ tools/
 
+      - name: Check for personal data
+        run: python tools/check_privacy.py
+
       - name: Type check with pyright
         run: pyright src/
 

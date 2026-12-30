@@ -145,14 +145,14 @@ class TestCoachCommand:
 
         fake = CoachReport(
             video_name="clip.mp4", duration=30.0, model="claude-opus-5",
-            focus={"description": "lead wearing bib 1", "confidence": 0.9},
+            focus={"description": "lead wearing bib 42", "confidence": 0.9},
             themes=[{"title": "Look up", "detail": "", "examples": []}],
         )
         with patch("wcs_analyzer.coach.run_coach", return_value=fake) as rc, \
              patch("wcs_analyzer.coach_report.write_reports",
                    return_value=(tmp_path / "coach_report.md", tmp_path / "coach_report.html")):
             result = CliRunner().invoke(
-                main, ["coach", str(video), "--dancers", "lead wearing bib 1", "--division", "intermediate"],
+                main, ["coach", str(video), "--dancers", "lead wearing bib 42", "--division", "intermediate"],
             )
         assert result.exit_code == 0, result.output
         assert rc.call_args.kwargs["model"] == "claude-opus-5"
@@ -194,3 +194,30 @@ class TestCoachCommand:
         result = CliRunner().invoke(main, ["coach", str(video), "-o", str(tmp_path / "nope"), "--rerender"])
         assert result.exit_code == 1
         assert "No coach.json" in result.output
+
+
+class TestPhrasesCommand:
+    def test_audio_only_file_gets_a_song_map_and_the_feel(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        """A practice track (no video stream) still gets phrase_map.json and song_map.svg."""
+        from wcs_analyzer.audio import AudioFeatures
+        from wcs_analyzer.exceptions import VideoProcessingError
+        from wcs_analyzer.phrases import PhraseBoundary, PhraseMap
+
+        monkeypatch.chdir(tmp_path)
+        track = tmp_path / "practice.m4a"
+        track.write_bytes(b"not really audio" * 64)
+        beats = [0.5 * i for i in range(96)]
+        audio = AudioFeatures(bpm=120.0, beat_times=beats, beat_strengths=[0.5] * 96, duration=48.0,
+                              swing_ratio=0.66, feel="swung")
+        pm = PhraseMap(bpm=120.0, beat_times=beats, phase=5, eights=beats[5::8], boundaries=[
+            PhraseBoundary(time=2.5, beat=5, counts=0, kind="start", confidence=0.5),
+            PhraseBoundary(time=18.5, beat=37, counts=32, kind="section", confidence=0.9),
+        ])
+        with patch("wcs_analyzer.audio.extract_audio_features", return_value=audio), \
+             patch("wcs_analyzer.coach.build_phrase_map", return_value=pm), \
+             patch("wcs_analyzer.video.get_video_duration", side_effect=VideoProcessingError("Cannot open video")):
+            result = CliRunner().invoke(main, ["phrases", str(track), "-o", str(tmp_path / "out")])
+        assert result.exit_code == 0, result.output
+        assert "swung feel (off-beat at 0.66 of the beat)" in result.output
+        assert "2 phrase boundaries" in result.output
+        assert (tmp_path / "out" / "phrase_map.json").exists() and (tmp_path / "out" / "song_map.svg").exists()

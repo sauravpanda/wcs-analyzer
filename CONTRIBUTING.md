@@ -21,7 +21,8 @@ uv sync        # installs all dependencies including dev tools
 ### Running Checks
 
 ```bash
-uv run ruff check src/ tests/    # Lint
+uv run python tools/check_privacy.py    # No personal data in tracked files
+uv run ruff check src/ tests/ tools/    # Lint
 uv run pyright src/               # Type check
 uv run pytest tests/ -v           # Tests (no API key needed)
 ```

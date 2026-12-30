@@ -90,8 +90,8 @@ _ANALYSIS_SCHEMA = json.dumps({
 # CLI budget. Measured ~2.1 s per frame end-to-end on a 117-frame clip; the
 # CLI reads every frame as a separate image, so a fixed 300 s / 25-turn cap
 # fails on anything longer than about a minute at 2 fps.
-_CLI_BASE_TIMEOUT_S = 180
-_CLI_SECONDS_PER_FRAME = 3.0
+_CLI_BASE_TIMEOUT_S = 300
+_CLI_SECONDS_PER_FRAME = 4.5   # survey calls over ~330 frames have been taking 20+ min; 3.0 s/frame timed them out
 _CLI_MIN_TURNS = 25
 _CLI_FRAMES_PER_TURN = 5
 

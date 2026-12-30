@@ -418,6 +418,13 @@ finishing a rotation) or hang, park on the hip or in a pocket?
 - connection height jumping high-to-low, looking down, re-establishing the anchor before the \
 next lead, whether the follower was ready, the face (a smile or eye contact reads from the \
 judges' table), and musical phrasing.
+- the intro: a settled groove in place while the music establishes itself (a pulse, small \
+weight changes, marking time in a hold) is fine and is not a fault; flag the opening only when \
+the couple stands static with no weight change through the first phrase.
+- closed position: decide which kind it is. A closed or wrapped hold taken on a phrase change, \
+a break or an energy drop, held for a clear count and left on purpose is a musical choice: write \
+it as a keep note tagged phrasing and say what it answered. A closed hold that is a resting state \
+(mid-phrase, no count, no exit, the slot gone) is the stall: a refine note tagged closed.
 Tag each note with the families it belongs to.
 4. phrases: for each phrase change listed above, did the couple acknowledge it (a hit, a \
 pause, a change of energy) within about a second? Say yes or no and what you saw. Phrase hits \
@@ -494,7 +501,9 @@ particular, say whether the lead strikes and transfers (the foot lands and the c
 over it on the beat) or falls back onto it before the beat so the 1 reads rushed. On the \
 triples (3&4, 5&6) say whether the middle step falls halfway between the beats (straight) or \
 late (swung) and whether that matches the song's feel given above. Say whether the torso and \
-the free arm take part in the movement or are held still. Then explain the cascade (what \
+the free arm take part in the movement or are held still. If the window is a closed or wrapped \
+hold, say whether it is a chosen stop (on a phrase change, break or drop, held for a count, \
+exited on purpose) or a rest with no count and no exit. Then explain the cascade (what \
 caused what) and give one concrete fix. If you cannot tell which beat is count 1, say so and \
 number the beats from the first one in the window.
 

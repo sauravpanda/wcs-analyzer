@@ -40,11 +40,11 @@ telling the user what changes.
 - `ffmpeg` and `ffprobe` on PATH (audio extraction, frame bursts, proxies).
 - `claude --version` works and the user is logged in. A run that fails with "Claude Code CLI failed" plus an exit code is usually a sign-in or rate-limit problem, not a bug.
 - Tell the user the cost before a batch. A season of 40 clips is roughly $500 of coaching plus $150 of phrase judging.
-- Videos, manifests and report folders stay out of git. `.gitignore` already covers `*.mov/*.mp4`, `bench/`, `proxies/`, `videos.csv`, `*_coach/`. Never `git add -f` any of them.
+- Videos, manifests and report folders stay out of git. `.gitignore` already covers `*.mov/*.mp4`, `bench/`, `proxies/`, `videos*.csv*`, `*_coach/`. Never `git add -f` any of them, and run `uv run python tools/check_privacy.py` before committing.
 
 ## Coaching one clip
 
-1. Ask which couple to follow if it is not obvious. A bib number is best: `--dancers "lead wearing bib 285"`. Add `--division` so the notes are pitched at that level.
+1. Ask which couple to follow if it is not obvious. A bib number is best: `--dancers "lead wearing bib 42"`. Add `--division` so the notes are pitched at that level.
 2. Run `coach`. It writes `<clip>_coach/` (or `-o DIR`) with `coach.json`, `coach_report.html` (self-contained, strips inline), `coach_report.md`, `strips/`, `song_map.svg`.
 3. Read the **focus check first**. Confidence under 50% means the model could not confirm the couple; the notes may be about someone else. Say so and do not build conclusions on that clip. Between 50 and 80% read the strips before trusting a note.
 4. Check the warnings block. "Survey notes start at 0:55" means the model never saw the opening; rerun with a lower `--fps` (the warning says which). A tempo that looks halved or doubled is folded automatically now, but older reports may carry one.
@@ -98,6 +98,8 @@ Ground each claim in the numbers and the report prose together. Rules that keep 
 - Three songs per event is a small sample. Differences under about one refine note per song, five percentage points of keep share, or ten points of phrase-rate lift over chance are noise; say "flat" or "a tie" rather than inventing a trend or a winner.
 - Compare like with like: prelim with prelim, final with final, and only strictly judged phrase rates with each other. A final with one partner for three songs behaves differently from a prelim with three partners; name that.
 - Put strengths first and keep them specific (the reports name timestamps; use them). Then the causal chain: in this dance the faults are usually one chain (anchor not settled → no slot rebuilt → count 1 steps toward the partner → hand climbs to compensate → closed position as a resting state), and saying so is more useful than seven separate complaints.
+- Grooving through the intro is not dead time. Only a static hold with no weight change through the first phrase is worth a note, and never the first line of a read-out.
+- Closed position can be the point. A closed or wrapped hold on a phrase change, break or energy drop, held for a count and exited on purpose, is a musical choice: credit it. A closed hold that is a resting state mid-phrase is the stall. The reports and the stalled-time metric separate the two; keep them separate in the read-out.
 - Floor before ceiling. What shows in every ordinary pattern (the count-1 step, the rhythm against the song's feel, the body and the free arm, connection, slot) comes before one-off moments and before phrase hits. A judge marks the floor of the dance; phrase changes raise its ceiling.
 - When the tool and the judges' marks disagree, say what the tool cannot see: partner context, the rest of the floor, count-level footwork, genre-specific rhythm.
 - Retract cleanly. If a metric changes because the method changed (as the phrase rate did when the fixed grid was replaced), say the earlier reading was an artifact.
@@ -110,4 +112,4 @@ Ground each claim in the numbers and the report prose together. Rules that keep 
 - A clip longer than about 150 seconds is surveyed at a reduced frame rate to fit the CLI's context; the report says so.
 - The keyword tallies behind the dashboard (theme families, off-beat mentions, stalled seconds) are rough by design. Use them for direction, quote the report prose for evidence.
 - `music.feel` comes from where the off-beat sits inside the beat. Songs with no audible subdivision come back with no feel and the prompts say so; do not call triples anti-swung on a song whose feel is unknown.
-- Never put the user's name, event names or bib numbers into code, tests or docs that get committed; the examples use bib 42.
+- Never put the user's name, event names or bib numbers into code, tests or docs that get committed; the examples use bib 42 and made-up events. `tools/check_privacy.py` enforces the generic part in CI; list real names and events in a local, gitignored `.privacy-terms` file and it checks those too.

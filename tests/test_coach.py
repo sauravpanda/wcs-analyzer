@@ -219,6 +219,7 @@ class TestRunCoach:
         assert "confirm which couple" in survey_prompt
         assert "Feel: swung (the off-beat sits at 0.66 of the beat)" in survey_prompt and "slow-a-slow" in survey_prompt
         assert "strike the floor and transfer" in survey_prompt and "free arm" in survey_prompt
+        assert "settled groove in place" in survey_prompt and "musical choice" in survey_prompt
         # The zoom prompt carries the beats inside its window and the feel
         zoom_prompt = self.cli.call_args_list[1][0][1]
         assert "BEATS in this window" in zoom_prompt and "swung feel" in zoom_prompt

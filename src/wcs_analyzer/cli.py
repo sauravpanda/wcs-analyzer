@@ -829,10 +829,15 @@ def phrases(video_path: Path, output_dir: Path | None, judge: bool, model: str, 
     if pm is None:
         console.print("[red]Too little audio to analyse structure.[/red]")
         raise SystemExit(1)
-    duration = get_video_duration(video_path) or audio.beat_times[-1]
+    try:
+        duration = get_video_duration(video_path) or audio.duration or audio.beat_times[-1]
+    except WCSAnalyzerError:
+        # an audio-only file (a practice track, an mp3): the song map still works
+        duration = audio.duration or audio.beat_times[-1]
     (out_dir / "phrase_map.json").write_text(json.dumps(pm.to_dict(), indent=1))
     (out_dir / "song_map.svg").write_text(song_map_svg(pm, duration, old_grid=estimate_phrase_starts(audio)))
-    console.print(f"\n[bold]{video_path.name}[/bold]: {audio.bpm:.0f} BPM, count 1 of each 8 from "
+    feel = f", {audio.feel} feel (off-beat at {audio.swing_ratio:.2f} of the beat)" if audio.feel else ", feel not measurable"
+    console.print(f"\n[bold]{video_path.name}[/bold]: {audio.bpm:.0f} BPM{feel}, count 1 of each 8 from "
                   f"{pm.eights[0]:.1f}s, {len(pm.boundaries)} phrase boundaries")
     for b in pm.boundaries:
         what = "first phrase" if b.kind == "start" else f"{b.counts:>2} counts · {b.kind}"
@@ -858,7 +863,7 @@ def coach_bundle(dirs: tuple[Path, ...], output: Path, title: str, intro: str | 
 
     \b
     Examples:
-      wcs-analyzer coach-bundle song1_coach song2_coach -o notes.html --title "Swingtacular prelims"
+      wcs-analyzer coach-bundle song1_coach song2_coach -o notes.html --title "Examplefest prelims"
       wcs-analyzer coach-bundle song1_coach -o notes.html --clips --label "Song 1 (blues)"
     """
     from .coach_report import write_bundle

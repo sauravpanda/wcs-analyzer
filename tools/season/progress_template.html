@@ -273,12 +273,12 @@
   </section>
 
   <section>
-    <div class="sec-head"><div><h2>What keeps coming back</h2><p>Refine notes per song, grouped by what they are about. Darker means more notes. Slot and anchor have been on every card since October.</p></div><div class="hint">notes per song <span class="ramp" id="ramp"></span></div></div>
+    <div class="sec-head"><div><h2>What keeps coming back</h2><p>Refine notes per song, grouped by what they are about. Darker means more notes.</p></div><div class="hint">notes per song <span class="ramp" id="ramp"></span></div></div>
     <div class="heat" id="heat"></div>
   </section>
 
-  <section>
-    <div class="sec-head"><div><h2>The finals tax</h2><p>Two weekends had a prelim and a final on camera. Same vocabulary in both rounds; the structure is what moved.</p></div></div>
+  <section id="rounds-sec">
+    <div class="sec-head"><div><h2>Prelim against final</h2><p>Contests with both rounds on camera, side by side.</p></div></div>
     <div class="rounds" id="rounds"></div>
   </section>
 
@@ -317,8 +317,8 @@
       <dt>Source</dt><dd>One coach report per song (Claude Opus 5 through the local Claude Code CLI): a survey pass at about 3 frames a second, then eight slow-motion looks at 10 fps. Tempo and phrase changes come from the audio, not the model.</dd>
       <dt>Phrase changes</dt><dd>Boundaries come from the music itself: beat-synced harmony and texture features, a novelty curve, energy changes, and the 8-count grid, with a preference for 32- and 16-count sections. A strict judging pass then reviews a short frame burst at each boundary and credits only a deliberate musical choice (a hit, a stop, a level change, a release, a styling accent, a sharp change of direction or speed). Two decoy windows per song, count 1 of an 8 that is not a phrase change, measure the judge's false-positive rate; the chance level shown under the phrase chart is that rate. Read the hit rate against it. Songs the strict pass has not reached yet are marked as such in Song by song.</dd>
       <dt>Late or behind the beat</dt><dd>Mentions of late, behind, rushing, or catching up in the slow-motion count notes and the survey notes. On-beat mentions are counted the same way. Rough, but the same rule for every song.</dd>
-      <dt>Stalled seconds</dt><dd>Total length of refine notes about closed position, hugging, or standing in place.</dd>
-      <dt>Dead time at the top</dt><dd>Length of the earliest note that complains about standing or not yet dancing. Zero when nothing was flagged.</dd>
+      <dt>Stalled seconds</dt><dd>Total length of refine notes about closed position, hugging, or standing in place as a rest. A closed hold the report calls a musical choice, or a groove through the intro, is left out.</dd>
+      <dt>Dead time at the top</dt><dd>Length of the earliest note that complains about standing static or not yet dancing. Grooving in place does not count. Zero when nothing was flagged.</dd>
       <dt>Theme families</dt><dd>Keyword matches on the refine notes; a note can land in more than one family. Treat differences under about one note per song as noise.</dd>
       <dt>Exclusions</dt><dd>Songs where the model could not confirm the couple (focus under 50%) or never saw the opening are kept in the table but left out of every mean.</dd>
     </dl>
@@ -526,7 +526,8 @@ function renderHeat() {
 
 /* ---------- rounds ---------- */
 function renderRounds() {
-  const pairs = [["sowswing-novice-prelims", "sowswing-novice-finals"], ["sbdf-intermediate-prelims", "sbdf-intermediate-finals"]];
+  const pairs = DATA.pairs || [];   // from progress_data.py: contests with both rounds on camera
+  $("#rounds-sec").hidden = !pairs.length;
   const rows = [["stall_s", "Stalled s", one], ["families.slot", "Slot notes", one], ["families.early", "Led early", one], ["phrase_rate", "Phrase hits", pct], ["patterns", "Patterns", one]];
   $("#rounds").innerHTML = pairs.map(([p, f]) => { const P = evById[p], F = evById[f]; if (!P || !F) return "";
     const body = rows.map(([id, lbl, fmt]) => { const a = get(P, id) || 0, b = get(F, id) || 0, mx = Math.max(a, b, 0.001);
